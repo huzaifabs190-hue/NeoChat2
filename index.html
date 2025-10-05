@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NeoChat — ChatGPT-style</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card: #0b1220;
+      --accent: #00f0ff;
+      --muted:#9aa4b2;
+      --glass: rgba(255,255,255,0.02);
+    }
+    *{box-sizing:border-box}
+    html,body{
+      margin:0;height:100%;
+      background: linear-gradient(180deg,#071026 0%, #081428 100%);
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #e6eef6;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    /* center the whole app like ChatGPT */
+    .app-center {
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      height:100%;
+      padding:20px;
+    }
+
+    .app {
+      display:flex;
+      width:100%;
+      max-width:1100px;
+      height:88vh;
+      border-radius:18px;
+      overflow:hidden;
+      background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    }
+
+    /* Left sidebar (fixed column) */
+    .sidebar {
+      width:76px;
+      background: var(--glass);
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      padding:14px 8px;
+      gap:14px;
+      border-right:1px solid rgba(255,255,255,0.02);
+    }
+    .sidebar .logo-wrap{
+      width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+      margin-bottom:4px;
+    }
+    .logo {
+      width:44px;height:44px;border-radius:8px;filter:drop-shadow(0 0 10px var(--accent));
+      animation: glow 2s infinite alternate;
+    }
+    @keyframes glow{from{filter:drop-shadow(0 0 8px var(--accent))}to{filter:drop-shadow(0 0 18px var(--accent))}}
+
+    .side-btn {
+      width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+      cursor:pointer;transition:transform .15s, filter .15s;
+      user-select:none;
+    }
+    .side-btn img{width:36px;height:36px;filter:drop-shadow(0 0 8px var(--accent));}
+    .side-btn:hover{transform:scale(1.06); filter:drop-shadow(0 0 14px var(--accent));}
+
+    .sidebar .spacer{flex:1}
+
+    /* Main panel - centered chat area */
+    .main {
+      flex:1; display:flex; flex-direction:column;
+      align-items:center; justify-content:flex-start;
+      padding:20px 28px;
+    }
+    .panel {
+      width:100%;
+      max-width:820px;
+      height:100%;
+      display:flex; flex-direction:column;
+      background: linear-gradient(180deg, rgba(255,255,255,0.007), rgba(255,255,255,0.003));
+      border-radius:12px;
+      padding:18px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+    }
+    header.app-header { display:flex; gap:12px; align-items:center; padding-bottom:8px;}
+    header.app-header h1{ margin:0; font-size:20px;}
+    header.app-header .muted { font-size:13px; color:var(--muted) }
+
+    /* chat area (scrollable) */
+    .chat-area {
+      flex:1; overflow:auto; display:flex; flex-direction:column; gap:10px; padding-right:8px;
+      margin-top:8px; padding-bottom:8px;
+    }
+    /* ChatGPT-like scrollbar (WebKit/Blink + Firefox) - applied globally */
+    /* WebKit/Blink (Chrome, Edge, Safari) */
+    html::-webkit-scrollbar, body::-webkit-scrollbar, .chat-area::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    html::-webkit-scrollbar-track, body::-webkit-scrollbar-track, .chat-area::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    html::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb, .chat-area::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.04));
+      border-radius: 999px;
+      border: 2px solid transparent; /* creates padding so thumb doesn't touch edges */
+      background-clip: padding-box;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+    }
+    html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover, .chat-area::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.08));
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18);
+    }
+
+    /* Firefox */
+    html, body, .chat-area {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.08) transparent;
+    }
+    .msg { max-width:78%; padding:12px 14px; border-radius:10px; white-space:pre-wrap; box-shadow: 0 2px 10px rgba(0,0,0,0.25);}
+    .msg.user{ margin-left:auto; background: linear-gradient(90deg,#1f6feb 0%, #1fb6ff 100%); color:#001522;}
+    .msg.bot{ margin-right:auto; background: rgba(255,255,255,0.03); color:inherit; border:1px solid rgba(255,255,255,0.02);}
+    .msg.bot .heading-dot{ display:inline-block; width:8px; height:8px; background: var(--accent); border-radius:50%; margin-right:8px; vertical-align:middle; }
+
+    /* input area */
+    .composer { display:flex; gap:8px; align-items:center; margin-top:12px; }
+    .composer input[type="text"]{
+      flex:1; padding:12px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.06);
+      background:transparent; color:inherit; outline:none;
+    }
+    .composer button{ padding:10px 14px; border-radius:10px; background:var(--accent); border:none; cursor:pointer; color:#001522 }
+
+    .status-line { font-size:13px; color:var(--muted); margin-top:8px; }
+
+    /* small library list */
+    .library { margin-top:12px; padding-top:6px; display:flex; gap:8px; flex-wrap:wrap; }
+    .lib-item { padding:6px 10px; border-radius:8px; background: rgba(255,255,255,0.02); cursor:pointer; font-size:13px; color:var(--muted); }
+
+    /* flying-icon (absolute) */
+    .flying-icon { position:fixed; z-index:9999; pointer-events:none; font-size:22px; filter:drop-shadow(0 0 8px var(--accent)); }
+
+    /* settings modal (simple) */
+    .settings-modal { position:fixed; right:16px; top:16px; background:rgba(6,10,20,0.96); border:1px solid rgba(255,255,255,0.03); padding:12px; border-radius:10px; min-width:320px; color:#e6eef6; box-shadow:0 8px 30px rgba(0,0,0,0.6); display:none; z-index:2000;}
+    .settings-modal label{display:block;font-size:13px;color:var(--muted); margin-top:8px;}
+    .settings-modal input[type="text"]{width:100%; padding:8px; border-radius:6px; background:transparent; border:1px solid rgba(255,255,255,0.06); color:inherit;}
+    .settings-modal .row{display:flex; gap:8px; margin-top:10px;}
+    .settings-modal .small{font-size:12px;color:var(--muted); margin-top:6px}
+
+    /* responsive: sidebar slide-in (mobile) */
+    .hamburger { display:none; }
+    @media(max-width:860px){
+      .app { width:100%; height:100%; border-radius:0; box-shadow:none; }
+      .sidebar { position:fixed; left:0; top:0; bottom:0; transform:translateX(0); z-index:1500; width:64px; }
+      .main { margin-left:64px; }
+      .hamburger { display:block; position:fixed; left:12px; top:12px; z-index:1600; width:42px; height:42px; border-radius:8px; background:rgba(255,255,255,0.02); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+      .settings-modal { right:12px; left:12px; top:70px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-center">
+    <div class="app" role="application" aria-label="NeoChat">
+      <!-- Left sidebar -->
+      <div class="sidebar" id="sidebar">
+        <div class="logo-wrap">
+          <!-- put your glowing logo file here -->
+          <img class="logo" id="appLogo" src="ChatGPT Image Oct 4, 2025, 08_33_11 AM.png" alt="NeoChat logo">
+        </div>
+
+        <!-- Save / Clear / Speak / Settings -->
+        <div class="side-btn" id="saveBtn" title="Save chat">
+          <img src="ChatGPT Image Oct 4, 2025, 09_07_01 PM.png" alt="save">
+        </div>
+
+        <div class="side-btn" id="clearBtn" title="Clear chat">
+          <img src="ChatGPT Image Oct 4, 2025, 09_11_55 PM.png" alt="clear">
+        </div>
+
+        <div class="side-btn" id="speakBtn" title="Speak last reply">
+          <img src="ChatGPT Image Oct 4, 2025, 09_11_34 PM.png" alt="speak">
+        </div>
+
+        <div class="spacer"></div>
+
+        <div class="side-btn" id="settingsBtn" title="Settings">
+          ⚙️
+        </div>
+      </div>
+
+      <!-- Main centered panel -->
+      <div class="main">
+        <div class="panel" id="panel">
+          <header class="app-header">
+            <div>
+              <h1>NeoChat</h1>
+              <div class="muted">• Smart assistant — left sidebar, centered chat</div>
+            </div>
+          </header>
+
+          <div id="chatArea" class="chat-area" aria-live="polite" role="log"></div>
+
+          <div class="composer" style="margin-top:10px;">
+            <input id="messageInput" type="text" placeholder="Type your message (or start with image: to generate)..." aria-label="Message input">
+            <select id="modelSelect" style="padding:10px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.06); color:inherit;">
+              <option value="gpt-4o-mini">gpt-4o-mini</option>
+              <option value="gpt-4o">gpt-4o</option>
+              <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+            </select>
+            <button id="sendBtn">Send</button>
+          </div>
+
+          <div class="status-line">
+            Status: <span id="status">idle</span>
+          </div>
+
+          <div class="library" id="library"></div>
+        </div>
+      </div>
+
+      <!-- Settings modal -->
+      <div class="settings-modal" id="settingsModal" aria-hidden="true">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Settings</strong>
+          <button id="closeSettings" style="background:transparent;border:none;color:var(--muted);cursor:pointer">✕</button>
+        </div>
+
+        <label>OpenAI API Key</label>
+        <input id="apiKeyInput" type="text" placeholder="Paste sk-... key here (local only)" autocomplete="off">
+        <div class="row">
+          <button id="saveKeyBtn">Save Key</button>
+          <button id="clearKeyBtn" style="background:transparent;border:1px solid rgba(255,255,255,0.06);">Clear Key</button>
+        </div>
+        <div class="small">Key is stored in <code>localStorage</code> for convenience. <strong>Do not</strong> use production keys in public environments.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    const $ = id => document.getElementById(id);
+    const chatArea = $('chatArea');
+    const messageInput = $('messageInput');
+    const sendBtn = $('sendBtn');
+    const statusEl = $('status');
+    const modelSelect = $('modelSelect');
+    const saveBtn = $('saveBtn');
+    const clearBtn = $('clearBtn');
+    const speakBtn = $('speakBtn');
+    const settingsBtn = $('settingsBtn');
+    const settingsModal = $('settingsModal');
+    const apiKeyInput = $('apiKeyInput');
+    const saveKeyBtn = $('saveKeyBtn');
+    const clearKeyBtn = $('clearKeyBtn');
+    const closeSettings = $('closeSettings');
+    const libraryEl = $('library');
+
+    // Flying icon animation (returns a Promise that resolves when done)
+    function launchFlyingIcon() {
+      return new Promise(resolve => {
+        const icon = document.createElement('div');
+        icon.className = 'flying-icon';
+        icon.textContent = '💬';
+        document.body.appendChild(icon);
+
+        const inputRect = messageInput.getBoundingClientRect();
+        const chatRect = chatArea.getBoundingClientRect();
+
+        const startX = inputRect.right - 40;
+        const startY = inputRect.top + inputRect.height/2 - 12;
+        const endX = chatRect.left + 40;
+        const endY = chatRect.top + 40;
+
+        icon.style.left = startX + 'px';
+        icon.style.top = startY + 'px';
+
+        const dx = endX - startX;
+        const dy = endY - startY;
+        const duration = 850;
+
+        const keyframes = [
+          { transform: 'translate(0px,0px) scale(1)', opacity: 1 },
+          { transform: `translate(${dx*0.6}px, ${dy*0.6}px) scale(1.1)`, opacity: 0.95, offset: 0.6 },
+          { transform: `translate(${dx}px, ${dy}px) scale(0.7)`, opacity: 0 }
+        ];
+
+        const anim = icon.animate(keyframes, { duration, easing: 'cubic-bezier(.2,.9,.2,1)' });
+        anim.onfinish = () => { icon.remove(); resolve(); };
+        setTimeout(()=>{ if(document.body.contains(icon)){ icon.remove(); resolve(); } }, duration+50);
+      });
+    }
+
+    // Add message element to chat area; if isHeading -> show a dot
+    function addMessage(text, who='bot', isHeading=false){
+      const el = document.createElement('div');
+      el.className = 'msg ' + (who==='user' ? 'user' : 'bot');
+      if (isHeading && who==='bot') {
+        el.innerHTML = `<span class="heading-dot"></span>` + escapeHtml(text);
+      } else {
+        el.innerHTML = escapeHtml(text);
+      }
+      chatArea.appendChild(el);
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function escapeHtml(s){
+      if(!s && s !== '') return '';
+      return String(s)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+
+    // Split reply into sentences (simple) and return array
+    function splitSentences(text){
+      // naive sentence split - handles '?', '!' and '.' followed by space or linebreak
+      const parts = String(text || '')
+        .replace(/\r\n/g,'\n')
+        .split(/(?<=[.?!])\s+(?=[A-Z0-9"“‘])/g)
+        .map(p => p.trim())
+        .filter(Boolean);
+      // fallback: if nothing, return whole text
+      return parts.length ? parts : [text];
+    }
+
+    // ---------- API key handling ----------
+    function setApiKeyToStorage(k){
+      if(!k) { localStorage.removeItem('NEOCHAT_OPENAI_KEY'); return; }
+      localStorage.setItem('NEOCHAT_OPENAI_KEY', k.trim());
+    }
+    function getApiKeyFromStorage(){
+      return localStorage.getItem('NEOCHAT_OPENAI_KEY') || '';
+    }
+
+    // populate settings input
+    apiKeyInput.value = getApiKeyFromStorage();
+
+    saveKeyBtn.addEventListener('click', ()=>{
+      const k = apiKeyInput.value.trim();
+      if(!k){
+        alert('Paste your OpenAI key (sk-...) or cancel.');
+        return;
+      }
+      setApiKeyToStorage(k);
+      alert('API key saved to localStorage (local only).');
+      settingsModal.style.display = 'none';
+    });
+
+    clearKeyBtn.addEventListener('click', ()=>{
+      if(confirm('Clear the stored API key?')) {
+        setApiKeyToStorage('');
+        apiKeyInput.value = '';
+        alert('API key cleared.');
+      }
+    });
+
+    settingsBtn.addEventListener('click', ()=> settingsModal.style.display = 'block');
+    closeSettings.addEventListener('click', ()=> settingsModal.style.display = 'none');
+
+    // ---------- Library (local saved chats) ----------
+    function saveChatToLibrary(text){
+      const id = 'chat-' + Date.now();
+      localStorage.setItem(id, text);
+      loadLibrary();
+    }
+
+    function loadLibrary(){
+      libraryEl.innerHTML = '';
+      const keys = Object.keys(localStorage).filter(k=>k.startsWith('chat-')).sort().reverse();
+      keys.forEach(k=>{
+        const btn = document.createElement('div');
+        btn.className = 'lib-item';
+        const ts = Number(k.split('-')[1]) || Date.now();
+        btn.textContent = new Date(ts).toLocaleString();
+        btn.title = 'Load saved chat';
+        btn.addEventListener('click', ()=>{
+          const saved = localStorage.getItem(k);
+          if(!saved) return;
+          chatArea.innerHTML = '';
+          saved.split('\n\n').forEach(line=>{
+            if(line.startsWith('You: ')) addMessage(line.replace('You: ', ''), 'user');
+            else if(line.startsWith('AI: ')) addMessage(line.replace('AI: ', ''), 'bot');
+            else addMessage(line, 'bot');
+          });
+        });
+        libraryEl.appendChild(btn);
+      });
+    }
+    loadLibrary();
+
+    // ---------- Core OpenAI calling function ----------
+    async function callOpenAI(message){
+      // If user stored a key, use it; otherwise fallback to sample reply
+      const key = getApiKeyFromStorage();
+      if(!key || !key.startsWith('sk-')){
+        // no valid key -> sample behavior
+        statusEl.textContent = 'no API key (sample mode)';
+        await new Promise(r=>setTimeout(r, 300)); // small delay
+        return { ok:false, sampleReply: "🤖 I don't have a valid API key. Paste your key in Settings to get real replies." };
+      }
+
+      // IMAGE generation when message starts with "image:"
+      if(message.trim().toLowerCase().startsWith('image:')){
+        const prompt = message.trim().slice(6).trim();
+        if(!prompt) return { ok:false, error:'Image prompt empty' };
+        statusEl.textContent = 'generating image...';
+        try {
+          const resp = await fetch('https://api.openai.com/v1/images/generations', {
+            method:'POST',
+            headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + key},
+            body: JSON.stringify({ model: "gpt-image-1", prompt, size: "512x512" })
+          });
+          const data = await resp.json();
+          if(!resp.ok) return { ok:false, error: JSON.stringify(data) };
+          // support either url or b64_json
+          const first = data.data?.[0] || null;
+          let url = null;
+          if(first){
+            if(first.url) url = first.url;
+            else if(first.b64_json) url = 'data:image/png;base64,' + first.b64_json;
+          }
+          if(!url) return { ok:false, error:'Image generation produced no URL' };
+          return { ok:true, imageUrl: url, raw: data };
+        } catch(err){ return { ok:false, error: err.message || err }; }
+      }
+
+      // Normal chat call
+      statusEl.textContent = 'thinking...';
+      try {
+        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+          method:'POST',
+          headers: {
+            'Content-Type':'application/json',
+            'Authorization': 'Bearer ' + key
+          },
+          body: JSON.stringify({
+            model: modelSelect.value,
+            messages: [{ role:'user', content: message }],
+            max_tokens: 700
+          })
+        });
+        const data = await resp.json();
+        if(!resp.ok) return { ok:false, error: JSON.stringify(data) };
+        const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
+        return { ok:true, text: content, raw: data };
+      } catch(err){
+        return { ok:false, error: err.message || err };
+      } finally {
+        statusEl.textContent = 'done';
+      }
+    }
+
+    // ---------- Flying + send flow ----------
+    sendBtn.addEventListener('click', async ()=>{
+      const txt = messageInput.value.trim();
+      if(!txt) return;
+      // animate flying icon first
+      try {
+        await launchFlyingIcon();
+      } catch(e){ /* fail silently */ }
+
+      // show user's message
+      addMessage(txt, 'user');
+      messageInput.value = '';
+      statusEl.textContent = 'sending...';
+
+      // call the API (or sample mode)
+      const res = await callOpenAI(txt);
+      if(!res.ok){
+        if(res.sampleReply){
+          // show sample reply split into sentences
+          const sentences = splitSentences(res.sampleReply);
+          sentences.forEach((s,i)=> addMessage(s, 'bot', i===0));
+        } else {
+          addMessage('❌ Error: ' + (res.error || 'Unknown error'), 'bot');
+          console.error('OpenAI error:', res.error);
+        }
+        statusEl.textContent = 'idle';
+        return;
+      }
+
+      // image result
+      if(res.imageUrl){
+        const container = document.createElement('div'); container.className = 'msg bot';
+        const img = document.createElement('img'); img.src = res.imageUrl; img.alt = 'Generated image';
+        img.style.maxWidth = '320px'; img.style.borderRadius='8px';
+        container.appendChild(img);
+        chatArea.appendChild(container);
+        chatArea.scrollTop = chatArea.scrollHeight;
+        statusEl.textContent = 'done';
+        return;
+      }
+
+      // text result - split into sentences and add each on a new line
+      const sentences = splitSentences(res.text || '');
+      sentences.forEach((s,i)=>{ if(s.trim()!=='') addMessage(s, 'bot', i===0); });
+      statusEl.textContent = 'idle';
+    });
+
+    messageInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') sendBtn.click(); });
+
+    // ---------- Save / Clear / Speak / Library ----------
+    saveBtn.addEventListener('click', ()=>{
+      const text = Array.from(document.querySelectorAll('.msg')).map(m => (m.classList.contains('user') ? 'You: ' : 'AI: ') + m.textContent).join('\n\n');
+      const blob = new Blob([text], {type:'text/plain'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `neochat-${new Date().toISOString().slice(0,19)}.txt`;
+      a.click();
+      // also save into library
+      saveChatToLibrary(text);
+    });
+
+    clearBtn.addEventListener('click', ()=>{
+      if(!confirm('Clear chat window?')) return;
+      chatArea.innerHTML = '';
+      statusEl.textContent = 'idle';
+    });
+
+    speakBtn.addEventListener('click', ()=>{
+      const bots = document.querySelectorAll('.msg.bot');
+      if(bots.length===0){ alert('No bot reply to speak'); return; }
+      const last = bots[bots.length-1].textContent;
+      if('speechSynthesis' in window){
+        const utter = new SpeechSynthesisUtterance(last);
+        speechSynthesis.speak(utter);
+      } else alert('Speech Synthesis not supported in this browser');
+    });
+
+    // show initial welcome
+    addMessage('👋 Welcome to NeoChat! Type something to start chatting.', 'bot', true);
+
+    // keyboard to open settings quickly
+    document.addEventListener('keydown', (e)=>{ if(e.key === 's' && (e.ctrlKey||e.metaKey)){ settingsModal.style.display = 'block'; apiKeyInput.focus(); }});
+
+  </script>
+</body>
+</html>
